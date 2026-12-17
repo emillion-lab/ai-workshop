@@ -1,0 +1,5 @@
+{
+  "name": "ai-workshop-worker",
+  "private": true,
+  "devDependencies": { "wrangler": "^4" }
+}
