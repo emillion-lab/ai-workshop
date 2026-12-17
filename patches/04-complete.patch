@@ -1,0 +1,43 @@
+--- a/worker/src/core.js
++++ b/worker/src/core.js
+@@ -189,7 +189,7 @@
+     }
+     if (request.method !== 'POST') return json({ error: 'not_found' }, 404);
+     const text = await request.text();
+-    if (text.length > 32000) return json({ error: 'body_too_large' }, 413);
++    if (text.length > 64000) return json({ error: 'body_too_large' }, 413);
+     let body;
+     try { body = text ? JSON.parse(text) : {}; } catch { return json({ error: 'invalid_json' }, 400); }
+     const model = cfg.models.includes(body.model) ? body.model : cfg.models[0];
+@@ -207,6 +207,16 @@
+       }));
+       return json({ results });
+     }
++    if (url.pathname === '/api/complete') {
++      // Plain completion for other emillion-lab tools (e.g. JOB): their own system prompt, up to 4000 output tokens.
++      const msgs = (Array.isArray(body.messages) ? body.messages : []).slice(0, 8)
++        .filter((m) => m && ['system', 'user', 'assistant'].includes(m.role) && typeof m.content === 'string')
++        .map((m) => ({ role: m.role, content: m.content.slice(0, 24000) }));
++      if (!msgs.some((m) => m.role === 'user')) return json({ error: 'no_question' }, 400);
++      const max = Math.min(4000, Math.max(200, Number(body.max_tokens) || 2000));
++      const r = await runModel(env, gate, model, msgs, max);
++      return json({ model, text: r.text, usage: r.usage });
++    }
+     if (url.pathname === '/api/jobs/score') return json({ model, ...(await scoreJobs(env, gate, { model, profile: body.profile, jobs: body.jobs })) });
+     return json({ error: 'not_found' }, 404);
+   } catch (e) {
+--- a/tests/workshop.test.js
++++ b/tests/workshop.test.js
+@@ -82,3 +82,12 @@
+   assert.equal(r.data.answer, 'done');
+   assert.equal(r.data.steps.length, 2);
+ });
++
++test('complete keeps the caller system prompt and caps tokens', async () => {
++  const ai = fakeAI((m, msgs) => JSON.stringify({ roles: msgs.map((x) => x.role) }));
++  const env = makeEnv(ai);
++  const r = await call(env, '/api/complete', { messages: [{ role: 'system', content: 'S' }, { role: 'user', content: 'U' }], max_tokens: 99999 }, undefined, null);
++  assert.equal(r.status, 200);
++  assert.deepEqual(JSON.parse(r.data.text).roles, ['system', 'user']);
++  assert.equal(ai.calls[0].input.max_tokens, 4000);
++});
