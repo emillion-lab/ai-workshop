@@ -33,3 +33,4 @@ pre button { position:absolute; top:4px; right:4px; padding:3px 8px; font-size:1
 .err { color:var(--red); }
 footer { max-width:860px; margin:0 auto; padding:12px; }
 footer a { color:var(--acc); }
+[hidden] { display:none !important; }

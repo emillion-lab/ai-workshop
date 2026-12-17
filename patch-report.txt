@@ -1,5 +1,5 @@
-== apply-patch Thu Dec 17 20:03:03 UTC 2026 ==
---- patches/02-agent-limits.patch ---
+== apply-patch Thu Dec 17 20:10:25 UTC 2026 ==
+--- patches/03-hidden-fix.patch ---
 applied
 # pass 10
 # fail 0
