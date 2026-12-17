@@ -1,0 +1,21 @@
+== apply-patch Thu Dec 17 19:57:52 UTC 2026 ==
+--- patches/01-agent-empty-replies.patch ---
+applied
+# pass 9
+# fail 0
+--- wrangler dry-run exit 0 ---
+────────────────────
+Total Upload: 23.04 KiB / gzip: 7.79 KiB
+Your Worker has access to the following bindings:
+Binding                                                                     Resource                  
+env.GATE (Gate)                                                             Durable Object            
+env.AI                                                                      AI                        
+env.ALLOWED_ORIGINS ("https://emillion-lab.github.io,http:/...")            Environment Variable      
+env.MODELS ("@cf/openai/gpt-oss-120b,@cf/meta/llam...")                     Environment Variable      
+env.MAX_AI_CALLS_PER_DAY ("400")                                            Environment Variable      
+env.RATE_LIMIT_PER_MINUTE ("20")                                            Environment Variable      
+env.AGENT_MAX_STEPS ("5")                                                   Environment Variable      
+
+--dry-run: exiting now.
+
+Cloudflare collects anonymous telemetry about your usage of Wrangler. Learn more at https://github.com/cloudflare/workers-sdk/tree/main/packages/wrangler/telemetry.md

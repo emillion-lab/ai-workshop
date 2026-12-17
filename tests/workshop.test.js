@@ -64,3 +64,12 @@ test('foreign origins are refused', async () => {
   const env = makeEnv(fakeAI(() => 'x'));
   assert.equal((await call(env, '/api/status', undefined, undefined, 'https://evil.example')).status, 403);
 });
+
+test('native tool calls and empty replies are handled', async () => {
+  let n = 0;
+  const ai = { run: async () => { n++; if (n === 1) return { choices: [{ message: { content: '' } }] }; if (n === 2) return { choices: [{ message: { content: null, tool_calls: [{ function: { name: 'calculator', arguments: '{"expression":"2+2"}' } }] } }] }; return { choices: [{ message: { content: '{"answer":"4"}' } }] }; } };
+  const env = makeEnv(ai);
+  const r = await call(env, '/api/agent', { question: '2+2?' });
+  assert.equal(r.data.answer, '4');
+  assert.equal(r.data.steps[0].tool, 'calculator');
+});
