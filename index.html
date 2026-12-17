@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="bg">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI Работилница — безплатни AI модели на работа</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://ai-workshop.mihov-emil.workers.dev http://127.0.0.1:8787 http://localhost:8787; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <link rel="stylesheet" href="css/style.css?v=1">
+</head>
+<body>
+<header>
+  <h1>AI РАБОТИЛНИЦА</h1>
+  <p class="tag">8 безплатни отворени модела · агент с инструменти · без ключове</p>
+  <nav id="tabs">
+    <button data-tab="agent" class="on">🕵 Агент</button>
+    <button data-tab="chat">💬 Чат</button>
+    <button data-tab="code">⌨ Код</button>
+    <button data-tab="compare">⚔ Сравни</button>
+  </nav>
+</header>
+
+<main>
+  <section class="card">
+    <label class="row">Модел <select id="model"></select></label>
+    <p id="modelInfo" class="muted small"></p>
+    <div id="compareModels" class="checks" hidden></div>
+    <p id="intro" class="muted"></p>
+    <div id="examples" class="examples"></div>
+    <textarea id="q" rows="3" placeholder="Напиши въпрос…"></textarea>
+    <div class="row gap">
+      <button id="send" class="primary">Изпрати</button>
+      <button id="clear">Изчисти</button>
+      <span id="busy" class="muted small"></span>
+    </div>
+  </section>
+  <section id="out"></section>
+</main>
+
+<footer class="muted small">
+  <p>Работи с <b>Cloudflare Workers AI</b> в безплатния дневен лимит. Агентът ползва само фиксирани публични източници: Wikipedia, Open-Meteo (време от 1940 г.), ЕЦБ курсове, GitHub, Hacker News, arXiv. Моделите грешат — проверявай важните неща.</p>
+  <p id="status"></p>
+  <p>by Emil Mihov · <a href="https://github.com/emillion-lab/ai-workshop">код в GitHub</a> · MIT</p>
+</footer>
+<script type="module" src="js/app.js?v=1"></script>
+</body>
+</html>
