@@ -189,7 +189,7 @@ export async function handle(request, env, opts = {}) {
     }
     if (request.method !== 'POST') return json({ error: 'not_found' }, 404);
     const text = await request.text();
-    if (text.length > 32000) return json({ error: 'body_too_large' }, 413);
+    if (text.length > 64000) return json({ error: 'body_too_large' }, 413);
     let body;
     try { body = text ? JSON.parse(text) : {}; } catch { return json({ error: 'invalid_json' }, 400); }
     const model = cfg.models.includes(body.model) ? body.model : cfg.models[0];
@@ -206,6 +206,16 @@ export async function handle(request, env, opts = {}) {
         try { const r = await chat(env, gate, { model: m, mode: body.mode, messages: q }); return { model: m, answer: r.answer, usage: r.usage, ms: Date.now() - t0 }; } catch (e) { return { model: m, error: e.message, ms: Date.now() - t0 }; }
       }));
       return json({ results });
+    }
+    if (url.pathname === '/api/complete') {
+      // Plain completion for other emillion-lab tools (e.g. JOB): their own system prompt, up to 4000 output tokens.
+      const msgs = (Array.isArray(body.messages) ? body.messages : []).slice(0, 8)
+        .filter((m) => m && ['system', 'user', 'assistant'].includes(m.role) && typeof m.content === 'string')
+        .map((m) => ({ role: m.role, content: m.content.slice(0, 24000) }));
+      if (!msgs.some((m) => m.role === 'user')) return json({ error: 'no_question' }, 400);
+      const max = Math.min(4000, Math.max(200, Number(body.max_tokens) || 2000));
+      const r = await runModel(env, gate, model, msgs, max);
+      return json({ model, text: r.text, usage: r.usage });
     }
     if (url.pathname === '/api/jobs/score') return json({ model, ...(await scoreJobs(env, gate, { model, profile: body.profile, jobs: body.jobs })) });
     return json({ error: 'not_found' }, 404);

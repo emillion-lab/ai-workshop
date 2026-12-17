@@ -82,3 +82,12 @@ test('after the tool limit the agent is told to answer and a tool call is not sh
   assert.equal(r.data.answer, 'done');
   assert.equal(r.data.steps.length, 2);
 });
+
+test('complete keeps the caller system prompt and caps tokens', async () => {
+  const ai = fakeAI((m, msgs) => JSON.stringify({ roles: msgs.map((x) => x.role) }));
+  const env = makeEnv(ai);
+  const r = await call(env, '/api/complete', { messages: [{ role: 'system', content: 'S' }, { role: 'user', content: 'U' }], max_tokens: 99999 }, undefined, null);
+  assert.equal(r.status, 200);
+  assert.deepEqual(JSON.parse(r.data.text).roles, ['system', 'user']);
+  assert.equal(ai.calls[0].input.max_tokens, 4000);
+});
