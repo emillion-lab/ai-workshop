@@ -1,0 +1,17 @@
+{
+  "name": "ai-workshop",
+  "main": "src/index.js",
+  "compatibility_date": "2026-06-01",
+  "ai": { "binding": "AI" },
+  "durable_objects": { "bindings": [{ "name": "GATE", "class_name": "Gate" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Gate"] }],
+  "vars": {
+    "ALLOWED_ORIGINS": "https://emillion-lab.github.io,http://localhost:8080,http://127.0.0.1:8080",
+    // Open models on Workers AI (first = default). Checked live in the AI Cyber Arena probe on 2026-12-17.
+    "MODELS": "@cf/openai/gpt-oss-120b,@cf/meta/llama-4-scout-17b-16e-instruct,@cf/openai/gpt-oss-20b,@cf/google/gemma-4-26b-a4b-it,@cf/meta/llama-3.3-70b-instruct-fp8-fast,@cf/mistralai/mistral-small-3.1-24b-instruct,@cf/zai-org/glm-4.7-flash,@cf/ibm-granite/granite-4.0-h-micro",
+    // Shared free allocation: every model call counts once. Requests beyond it are refused, never billed.
+    "MAX_AI_CALLS_PER_DAY": "400",
+    "RATE_LIMIT_PER_MINUTE": "20",
+    "AGENT_MAX_STEPS": "5"
+  }
+}
