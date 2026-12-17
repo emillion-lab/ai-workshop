@@ -73,3 +73,12 @@ test('native tool calls and empty replies are handled', async () => {
   assert.equal(r.data.answer, '4');
   assert.equal(r.data.steps[0].tool, 'calculator');
 });
+
+test('after the tool limit the agent is told to answer and a tool call is not shown as the answer', async () => {
+  let n = 0;
+  const ai = { run: async (m, input) => { n++; const last = input.messages.at(-1).content; const txt = /No more tool calls/.test(last) ? '{"answer":"done"}' : '{"tool":"calculator","args":{"expression":"1+1"}}'; return { choices: [{ message: { content: txt } }] }; } };
+  const env = makeEnv(ai, { AGENT_MAX_STEPS: '2' });
+  const r = await call(env, '/api/agent', { question: 'x' });
+  assert.equal(r.data.answer, 'done');
+  assert.equal(r.data.steps.length, 2);
+});

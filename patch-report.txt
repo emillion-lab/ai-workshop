@@ -1,11 +1,11 @@
-== apply-patch Thu Dec 17 19:57:52 UTC 2026 ==
---- patches/01-agent-empty-replies.patch ---
+== apply-patch Thu Dec 17 20:03:03 UTC 2026 ==
+--- patches/02-agent-limits.patch ---
 applied
-# pass 9
+# pass 10
 # fail 0
 --- wrangler dry-run exit 0 ---
 ────────────────────
-Total Upload: 23.04 KiB / gzip: 7.79 KiB
+Total Upload: 23.25 KiB / gzip: 7.88 KiB
 Your Worker has access to the following bindings:
 Binding                                                                     Resource                  
 env.GATE (Gate)                                                             Durable Object            

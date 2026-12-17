@@ -6,7 +6,7 @@ const clip = (s, n = 1500) => String(s == null ? '' : s).slice(0, n);
 const str = (v, n = 120) => String(v == null ? '' : v).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n);
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-async function getJSON(url, fetchImpl, timeoutMs = 9000) {
+async function getJSON(url, fetchImpl, timeoutMs = 14000) {
   const r = await (fetchImpl || fetch)(url, { headers: UA, signal: AbortSignal.timeout(timeoutMs) });
   if (!r.ok) throw new Error(`http_${r.status}`);
   return r.json();

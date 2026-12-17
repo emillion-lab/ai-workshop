@@ -119,7 +119,9 @@ export async function agent(env, gate, { model, question }, cfg, fetchImpl) {
   const msgs = [{ role: 'system', content: agentSystem() }, { role: 'user', content: q }];
   const steps = [];
   const usage = { input: 0, output: 0 };
-  for (let i = 0; i < cfg.agentSteps; i++) {
+  let finishing = false;
+  // tool steps are capped by cfg.agentSteps; empty replies and the closing call get a little extra room
+  for (let calls = 0; calls < cfg.agentSteps + 4; calls++) {
     const r = await runModel(env, gate, model, msgs, 2000);
     usage.input += r.usage.input; usage.output += r.usage.output;
     const j = firstJSON(r.text) || r.toolCall;
@@ -129,19 +131,16 @@ export async function agent(env, gate, { model, question }, cfg, fetchImpl) {
       const shown = JSON.stringify(res).slice(0, 2500);
       steps.push({ tool: String(j.tool).slice(0, 40), args: j.args || {}, ok: !!res.ok, result: shown.slice(0, 600) });
       msgs.push({ role: 'assistant', content: JSON.stringify({ tool: j.tool, args: j.args || {} }) });
-      msgs.push({ role: 'user', content: `<tool_result name="${String(j.tool).slice(0, 40)}">\n${shown}\n</tool_result>\nContinue: call another tool or give the final answer as JSON.` });
+      finishing = steps.length >= cfg.agentSteps;
+      msgs.push({ role: 'user', content: `<tool_result name="${String(j.tool).slice(0, 40)}">\n${shown}\n</tool_result>\n${finishing ? 'No more tool calls are allowed. Give the final answer now as {"answer":"..."}.' : 'Continue: call another tool or give the final answer as JSON.'}` });
       continue;
     }
-    // not JSON: accept plain text as the final answer
+    // plain text: accept it as the final answer
     if (r.text) return { answer: r.text, steps, usage, note: 'model answered without the JSON protocol' };
-    // empty reply (the model spent its budget thinking): remind it of the protocol and try again
-    msgs.push({ role: 'user', content: 'Your reply was empty. Reply now with ONLY one JSON object: a tool call {"tool":...,"args":{...}} or {"answer":"..."}.' });
+    // empty reply (the model spent its budget thinking): remind it of the protocol
+    msgs.push({ role: 'user', content: finishing ? 'Reply now with ONLY {"answer":"..."}.' : 'Your reply was empty. Reply now with ONLY one JSON object: a tool call {"tool":...,"args":{...}} or {"answer":"..."}.' });
   }
-  // out of steps: ask for the answer once more with what we have
-  msgs.push({ role: 'user', content: 'No more tool calls. Give the final answer now as {"answer":"..."}.' });
-  const r = await runModel(env, gate, model, msgs, 2000);
-  const j = firstJSON(r.text);
-  return { answer: (j && j.answer) || r.text || 'Моделът не успя да отговори. Опитай друг модел.', steps, usage, note: 'step limit reached' };
+  return { answer: 'Моделът не успя да завърши отговора. Опитай друг модел — например Llama 3.3 70B отговаря най-бързо.', steps, usage, note: 'step limit reached' };
 }
 
 // ---------------------------------------------------------------- job scoring
