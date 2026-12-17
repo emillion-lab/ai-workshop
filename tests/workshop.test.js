@@ -1,0 +1,66 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { handle, firstJSON } from '../worker/src/core.js';
+import { calculate, runTool } from '../worker/src/tools.js';
+import { makeEnv, fakeAI, req } from './helpers.js';
+
+const call = async (env, path, body, opts, origin) => { const r = await handle(req(path, body, origin), env, opts); return { status: r.status, data: await r.json() }; };
+
+test('calculator is exact and refuses code', () => {
+  assert.equal(calculate('(1200*0.19)+35'), 263);
+  assert.equal(calculate('2^10 - 24'), 1000);
+  assert.throws(() => calculate('process.exit()'));
+  assert.throws(() => calculate('1+'));
+});
+
+test('firstJSON finds the object inside prose and never evaluates', () => {
+  assert.deepEqual(firstJSON('sure! {"tool":"calculator","args":{"expression":"1+1"}} done'), { tool: 'calculator', args: { expression: '1+1' } });
+  assert.equal(firstJSON('no json here'), null);
+});
+
+test('agent calls a tool, feeds the result back, then answers', async () => {
+  const ai = fakeAI((m, msgs, n) => (n === 1 ? '{"tool":"calculator","args":{"expression":"6*7"}}' : '{"answer":"Отговорът е 42."}'));
+  const env = makeEnv(ai);
+  const r = await call(env, '/api/agent', { question: 'колко е 6 по 7?' });
+  assert.equal(r.status, 200);
+  assert.equal(r.data.answer, 'Отговорът е 42.');
+  assert.equal(r.data.steps[0].tool, 'calculator');
+  assert.match(ai.calls[1].input.messages.at(-1).content, /tool_result[\s\S]*42/);
+});
+
+test('web tools only reach fixed hosts', async () => {
+  const seen = [];
+  const f = async (url) => { seen.push(new URL(url).host); return new Response(JSON.stringify({ query: { search: [] } }), { status: 200 }); };
+  await runTool('wikipedia', { query: 'Sofia', lang: 'bg' }, f);
+  await runTool('wikipedia', { query: 'x', lang: 'evil.com/' }, f);
+  assert.deepEqual(seen, ['bg.wikipedia.org', 'en.wikipedia.org']);
+  assert.equal((await runTool('fetch_any_url', { url: 'http://169.254.169.254' }, f)).error, 'unknown_tool:fetch_any_url');
+});
+
+test('unknown model falls back to the default; daily cap refuses further calls', async () => {
+  const ai = fakeAI(() => 'hi');
+  const env = makeEnv(ai, { MAX_AI_CALLS_PER_DAY: '2' });
+  const a = await call(env, '/api/chat', { model: 'evil', messages: [{ role: 'user', content: 'hi' }] });
+  assert.equal(a.data.model, 'm-big');
+  await call(env, '/api/chat', { messages: [{ role: 'user', content: 'hi' }] });
+  const c = await call(env, '/api/chat', { messages: [{ role: 'user', content: 'hi' }] });
+  assert.equal(c.status, 429);
+  assert.equal(c.data.error, 'daily_limit');
+});
+
+test('compare asks 2-3 models in parallel', async () => {
+  const env = makeEnv(fakeAI((m) => `answer from ${m}`));
+  const r = await call(env, '/api/compare', { models: ['m-big', 'm-small'], question: 'q' });
+  assert.deepEqual(r.data.results.map((x) => x.answer), ['answer from m-big', 'answer from m-small']);
+});
+
+test('job scoring keeps only known ids and clamps fit', async () => {
+  const env = makeEnv(fakeAI(() => '{"results":[{"id":"a","fit":140,"why":"добро"},{"id":"zzz","fit":90}]}'));
+  const r = await call(env, '/api/jobs/score', { profile: 'ITIL', jobs: [{ id: 'a', title: 'Service Manager' }] }, undefined, null);
+  assert.deepEqual(r.data.results, [{ id: 'a', fit: 100, why: 'добро', gaps: '' }]);
+});
+
+test('foreign origins are refused', async () => {
+  const env = makeEnv(fakeAI(() => 'x'));
+  assert.equal((await call(env, '/api/status', undefined, undefined, 'https://evil.example')).status, 403);
+});
