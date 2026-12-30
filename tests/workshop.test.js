@@ -91,3 +91,17 @@ test('complete keeps the caller system prompt and caps tokens', async () => {
   assert.deepEqual(JSON.parse(r.data.text).roles, ['system', 'user']);
   assert.equal(ai.calls[0].input.max_tokens, 4000);
 });
+
+test('job search asks one fixed address with checked parameters only', async () => {
+  const seen = [];
+  const fetchImpl = async (u) => { seen.push(String(u)); return new Response(JSON.stringify({ data: [{ title: 'Service Manager', company: 'A', location: 'Sofia', apply_url: 'https://a.example/1', posted_at: '2026-12-30', description: 'x'.repeat(20000), secret: 1 }] })); };
+  const env = makeEnv(fakeAI(() => ''));
+  const r = await call(env, '/api/jobs/search?q=service+manager&countries=bg,CH,evil%26x&languages=en&url=https://evil.example', undefined, { fetchImpl });
+  assert.equal(r.status, 200);
+  assert.equal(new URL(seen[0]).origin, 'https://freehire.me');
+  assert.equal(new URL(seen[0]).searchParams.get('countries'), 'bg,ch');
+  assert.equal(r.data.jobs[0].text.length, 9000);
+  assert.equal('secret' in r.data.jobs[0], false);
+  assert.equal((await call(env, '/api/jobs/search?q=&countries=bg', undefined, { fetchImpl })).status, 502);
+  assert.equal((await call(env, '/api/jobs/search?q=a&countries=bg', undefined, { fetchImpl }, 'https://evil.example')).status, 403);
+});
