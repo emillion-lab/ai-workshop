@@ -178,13 +178,42 @@ export async function searchJobs(params, fetchImpl = fetch) {
   return { jobs: (Array.isArray(d.data) ? d.data : []).map((j) => ({ title: String(j.title || ''), company: String(j.company || ''), place: String(j.location || ''), url: String(j.apply_url || j.url || ''), date: j.posted_at || j.created_at || '', text: String(j.description || '').slice(0, 9000) })) };
 }
 
+// ---------------------------------------------------------------- BgGPT with the visitor's own key
+// api.bggpt.ai sends no CORS header, so a page cannot ask it directly. The key comes with each request, goes only to that
+// address and is never stored, logged or returned. These calls do not touch the shared free allowance.
+export const BGGPT_MODELS = ['BgGPT-4-G4-31B', 'BgGPT-4-Q3.8-27B'];
+export async function bggpt(request, fetchImpl = fetch) {
+  const fail = (message, code) => Object.assign(new Error(message), { code });
+  const key = (request.headers.get('X-User-BgGPT-Key') || '').trim();
+  if (!/^[A-Za-z0-9_\-.]{16,300}$/.test(key)) throw fail('bad_key', 401);
+  const raw = await request.text();
+  if (raw.length > 64000) throw fail('body_too_large', 413);
+  let body;
+  try { body = JSON.parse(raw); } catch { throw fail('invalid_json', 400); }
+  const messages = (Array.isArray(body?.messages) ? body.messages : []).slice(0, 8)
+    .filter((m) => m && ['system', 'user', 'assistant'].includes(m.role) && typeof m.content === 'string')
+    .map((m) => ({ role: m.role, content: m.content.slice(0, 24000) }));
+  if (!messages.some((m) => m.role === 'user')) throw fail('no_question', 400);
+  const model = BGGPT_MODELS.includes(body.model) ? body.model : BGGPT_MODELS[0];
+  const r = await fetchImpl('https://api.bggpt.ai/v1/chat/completions', { method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(110000),
+    headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, body: JSON.stringify({ model, messages, temperature: 0.2, max_tokens: 4000 }) });
+  if (r.status === 401 || r.status === 403) throw fail('bad_key', 401);
+  if (r.status === 429) throw fail('rate_limited', 429);
+  if (!r.ok) throw fail(`bggpt_${r.status}`, 502);
+  const d = await r.json();
+  // The models think before they answer; only the answer is of use.
+  const text = String(d.choices?.[0]?.message?.content || '').replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/^[\s\S]*<\/think>/i, '').trim();
+  if (!text) throw fail('empty', 502);
+  return { model, text };
+}
+
 // ---------------------------------------------------------------- HTTP
 export async function handle(request, env, opts = {}) {
   const cfg = readConfig(env);
   const url = new URL(request.url);
   const origin = request.headers.get('Origin');
   const cors = {};
-  if (origin && cfg.origins.includes(origin)) Object.assign(cors, { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type', Vary: 'Origin' });
+  if (origin && cfg.origins.includes(origin)) Object.assign(cors, { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, X-User-BgGPT-Key', Vary: 'Origin' });
   const json = (d, s = 200) => new Response(s === 204 ? null : JSON.stringify(d), { status: s, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...cors } });
   if (origin && !cfg.origins.includes(origin)) return json({ error: 'origin_not_allowed' }, 403);
   if (request.method === 'OPTIONS') return json({}, 204);
@@ -199,6 +228,10 @@ export async function handle(request, env, opts = {}) {
     // Its own counter: looking for advertisements must not eat the minute allowance of the AI calls.
     if (!(await g('/rate', { ip: `jobs:${ip}` })).ok) return json({ error: 'rate_limited' }, 429);
     try { return json(await searchJobs(url.searchParams, opts.fetchImpl)); } catch (e) { return json({ error: e.message || 'error' }, 502); }
+  }
+  if (url.pathname === '/api/bggpt' && request.method === 'POST') {
+    if (!(await g('/rate', { ip: `bggpt:${ip}` })).ok) return json({ error: 'rate_limited' }, 429);
+    try { return json(await bggpt(request, opts.fetchImpl)); } catch (e) { return json({ error: e.code ? e.message : 'bggpt_error' }, e.code || 502); }
   }
   const rate = await g('/rate', { ip });
   if (!rate.ok) return json({ error: 'rate_limited' }, 429);
