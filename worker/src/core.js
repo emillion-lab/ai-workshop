@@ -162,6 +162,22 @@ export async function scoreJobs(env, gate, { model, profile, jobs }) {
   return { results, usage: r.usage };
 }
 
+// ---------------------------------------------------------------- open job search (freehire.me sends no CORS header)
+// One fixed address, only checked parameters: this is not a general proxy.
+export async function searchJobs(params, fetchImpl = fetch) {
+  const q = String(params.get('q') || '').trim().slice(0, 80);
+  const countries = String(params.get('countries') || '').toLowerCase().split(',').filter((c) => /^[a-z]{2}$/.test(c)).slice(0, 8);
+  const languages = String(params.get('languages') || '').toLowerCase().split(',').filter((c) => /^[a-z]{2}$/.test(c)).slice(0, 6);
+  if (!q || !countries.length) throw new Error('q_and_countries_needed');
+  // No sort: the closest titles first. Newest first gave four times fewer suitable ones (2026-12-30: 15 against 63).
+  const query = new URLSearchParams({ q, countries: countries.join(','), description_format: 'text', limit: '100' });
+  if (languages.length) query.set('posting_language', languages.join(','));
+  const r = await fetchImpl(`https://freehire.me/api/v1/agent/jobs/search?${query}`, { headers: { 'user-agent': 'emillion-lab/JOB/0.1' }, signal: AbortSignal.timeout(20000), cf: { cacheTtl: 1800, cacheEverything: true } });
+  if (!r.ok) throw new Error(`source_${r.status}`);
+  const d = await r.json();
+  return { jobs: (Array.isArray(d.data) ? d.data : []).map((j) => ({ title: String(j.title || ''), company: String(j.company || ''), place: String(j.location || ''), url: String(j.apply_url || j.url || ''), date: j.posted_at || j.created_at || '', text: String(j.description || '').slice(0, 9000) })) };
+}
+
 // ---------------------------------------------------------------- HTTP
 export async function handle(request, env, opts = {}) {
   const cfg = readConfig(env);
@@ -179,6 +195,11 @@ export async function handle(request, env, opts = {}) {
 
   if (url.pathname === '/api/health') return json({ ok: true, version: VERSION });
   const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  if (url.pathname === '/api/jobs/search' && request.method === 'GET') {
+    // Its own counter: looking for advertisements must not eat the minute allowance of the AI calls.
+    if (!(await g('/rate', { ip: `jobs:${ip}` })).ok) return json({ error: 'rate_limited' }, 429);
+    try { return json(await searchJobs(url.searchParams, opts.fetchImpl)); } catch (e) { return json({ error: e.message || 'error' }, 502); }
+  }
   const rate = await g('/rate', { ip });
   if (!rate.ok) return json({ error: 'rate_limited' }, 429);
 
