@@ -105,3 +105,25 @@ test('job search asks one fixed address with checked parameters only', async () 
   assert.equal((await call(env, '/api/jobs/search?q=&countries=bg', undefined, { fetchImpl })).status, 502);
   assert.equal((await call(env, '/api/jobs/search?q=a&countries=bg', undefined, { fetchImpl }, 'https://evil.example')).status, 403);
 });
+
+test('BgGPT takes the visitor key, sends it to one address only and leaves the shared allowance alone', async () => {
+  const seen = [], key = 'visitor-key-0123456789';
+  let status = 200;
+  const fetchImpl = async (u, o) => { seen.push([String(u), o]); return new Response(JSON.stringify({ choices: [{ message: { content: '<think>x</think>{"a":1}' } }] }), { status }); };
+  const env = makeEnv(fakeAI(() => ''));
+  const ask = async (k, origin = 'https://emillion-lab.github.io') => { const q = req('/api/bggpt', { model: 'other', messages: [{ role: 'user', content: 'U' }] }, origin); if (k) q.headers.set('X-User-BgGPT-Key', k); const r = await handle(q, env, { fetchImpl }); return { status: r.status, text: await r.text() }; };
+  assert.equal((await ask('')).status, 401);
+  assert.equal((await ask(key, 'https://evil.example')).status, 403);
+  assert.equal(seen.length, 0);
+  const good = await ask(key);
+  assert.equal(good.status, 200);
+  assert.equal(JSON.parse(good.text).text, '{"a":1}');
+  assert.equal(seen[0][0], 'https://api.bggpt.ai/v1/chat/completions');
+  assert.equal(seen[0][1].headers.authorization, `Bearer ${key}`);
+  assert.equal(JSON.parse(seen[0][1].body).model, 'BgGPT-4-G4-31B');
+  status = 401;
+  const bad = await ask(key);
+  assert.equal(bad.status, 401);
+  assert.equal((good.text + bad.text).includes(key), false);
+  assert.equal((await call(env, '/api/status')).data.today.aiCalls, 0);
+});
